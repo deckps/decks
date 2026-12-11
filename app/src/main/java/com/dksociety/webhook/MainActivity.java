@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
   if(android.os.Build.VERSION.SDK_INT>=35) web.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets bars=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return i;});
   WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setDomStorageEnabled(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}});
+  web.setWebChromeClient(new WebChromeClient()); web.requestApplyInsets();
   web.addJavascriptInterface(new Bridge(),"DK"); web.loadUrl("file:///android_asset/index.html");
  }
  private javax.crypto.SecretKey key() throws Exception {
