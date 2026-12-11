@@ -70,6 +70,13 @@ public class MainActivity extends Activity {
   }
   return (javax.crypto.SecretKey)ks.getKey("dk_webhook_v1",null);
  }
+ private JSONObject botGet(String url,String token) throws Exception {
+  Request req=new Request.Builder().url(url).header("Authorization","Bot "+token).get().build();
+  try(Response resp=client.newCall(req).execute()){
+   if(!resp.isSuccessful())throw new IllegalArgumentException("Não foi possível verificar a mensagem do bot (Discord "+resp.code()+"). Confira o token, canal e permissões.");
+   if(resp.body()==null)throw new IOException();return new JSONObject(resp.body().string());
+  }
+ }
  private void collectComponentFiles(Object value, Map<String,File> files, int depth) throws JSONException {
   if(depth>20)throw new IllegalArgumentException("Componentes muito profundos.");
   if(value instanceof JSONObject){
@@ -106,18 +113,32 @@ public class MainActivity extends Activity {
     return getSharedPreferences("vault",0).edit().putString("data",data).commit();
    }catch(Exception e){return false;}
   }
-  @JavascriptInterface public void request(String id,String url,String method,String payload,String messageId){
+  @JavascriptInterface public void request(String id,String url,String method,String payload,String messageId){dispatch(id,url,"","",method,payload,messageId);}
+  @JavascriptInterface public void requestBot(String id,String channel,String token,String method,String payload,String messageId){dispatch(id,"",channel,token,method,payload,messageId);}
+  private void dispatch(String id,String url,String channel,String token,String method,String payload,String messageId){
    executor.execute(()->{
     JSONObject result=new JSONObject();
     try{
-     if(!url.matches("https://discord\\.com/api(?:/v[0-9]+)?/webhooks/[0-9]{15,22}/[A-Za-z0-9_\\-]{20,200}/?")) throw new IllegalArgumentException("URL de webhook inválida. Use discord.com/api/webhooks/...");
-     String base=url.replaceAll("/$","");
+     boolean bot=!channel.isEmpty();
+     if(bot){
+      if(!channel.matches("[0-9]{15,22}"))throw new IllegalArgumentException("ID do canal inválido.");
+      if(!token.matches("[A-Za-z0-9_.-]{30,250}"))throw new IllegalArgumentException("Token do bot inválido.");
+     }else if(!url.matches("https://discord\\.com/api(?:/v[0-9]+)?/webhooks/[0-9]{15,22}/[A-Za-z0-9_\\-]{20,200}/?"))throw new IllegalArgumentException("URL de webhook inválida.");
      if(!method.equals("POST")&&!method.equals("PATCH")&&!method.equals("DELETE"))throw new IllegalArgumentException("Método inválido.");
      if(!method.equals("POST")&&!messageId.matches("[0-9]{15,22}"))throw new IllegalArgumentException("ID da mensagem inválido.");
-     String target=method.equals("POST")?base+"?wait=true&with_components=true":base+"/messages/"+messageId+(method.equals("PATCH")?"?with_components=true":"");
+     String base=url.replaceAll("/$","");
+     String target=bot?"https://discord.com/api/v10/channels/"+channel+"/messages"+(method.equals("POST")?"":"/"+messageId):method.equals("POST")?base+"?wait=true&with_components=true":base+"/messages/"+messageId+(method.equals("PATCH")?"?with_components=true":"");
      Request.Builder req=new Request.Builder().url(target);
+     if(bot){
+      req.header("Authorization","Bot "+token);
+      if(!method.equals("POST")){
+       String ownId=botGet("https://discord.com/api/v10/users/@me",token).optString("id");
+       JSONObject author=botGet(target,token).optJSONObject("author");
+       if(ownId.isEmpty()||author==null||!ownId.equals(author.optString("id")))throw new IllegalArgumentException("Só é possível editar ou excluir mensagens do próprio bot.");
+      }
+     }
      if(method.equals("DELETE"))req.delete();else{
-      JSONObject obj=new JSONObject(payload); obj.put("allowed_mentions",new JSONObject().put("parse",new JSONArray()));
+      JSONObject obj=new JSONObject(payload); if(bot){obj.remove("username");obj.remove("avatar_url");obj.remove("thread_name");obj.remove("applied_tags");} obj.put("allowed_mentions",new JSONObject().put("parse",new JSONArray()));
       LinkedHashMap<String,File> files=new LinkedHashMap<>();
       JSONArray embeds=obj.optJSONArray("embeds");
       if(embeds!=null)for(int k=0;k<embeds.length();k++){
