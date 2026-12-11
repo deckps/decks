@@ -1,0 +1,3 @@
+package com.dksociety.bot;
+import android.content.*;
+public class BootReceiver extends BroadcastReceiver {public void onReceive(Context c,Intent i){if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())&&Vault.p(c).getBoolean("boot",false)&&Vault.p(c).getBoolean("enabled",false)){try{c.startForegroundService(new Intent(c,BotService.class));}catch(Exception e){Vault.p(c).edit().putString("status","Abra o DK Bot para iniciar.").apply();}}}}
