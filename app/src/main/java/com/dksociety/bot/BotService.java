@@ -4,7 +4,7 @@ public class BotService extends Service {
  static volatile boolean running=false; SharedPreferences p; ScheduledExecutorService loop; ExecutorService rest;
  final OkHttpClient wsClient=new OkHttpClient.Builder().readTimeout(0,TimeUnit.MILLISECONDS).build();
  final OkHttpClient http=new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(15,TimeUnit.SECONDS).build();
- WebSocket ws;ScheduledFuture<?> heartbeat,retry;boolean ack=true;volatile String token="";String session="",resumeUrl="";Integer seq=null;long generation=0;int attempts=0;volatile boolean closed=false;String guild,welcome,template,role,help;boolean members,commands,privateWelcome,personality,spamWatch,spamDelete;String botId="",custom; final LinkedHashMap<String,ArrayDeque<Long>> activity=new LinkedHashMap<>(); final HashMap<String,Long> spamAlerts=new HashMap<>();long lastReply=0;long restBlockedUntil=0;String ownerId="";String logChannel="";boolean mod,raidWatch,filterLinks,filterDelete,logEdits;String bannedWords="";final ArrayDeque<Long> joins=new ArrayDeque<>();long raidAlert=0;ScheduledFuture<?> publisher;boolean slash,stats;String appId="",selfRole="",decksUrl="",forumIds="",blockedDomains="";long observedMessages=0,observedJoins=0,observedLeaves=0;
+ WebSocket ws;ScheduledFuture<?> heartbeat,retry;boolean ack=true;volatile String token="";String session="",resumeUrl="";Integer seq=null;long generation=0;int attempts=0;volatile boolean closed=false;String guild,welcome,template,role,help;boolean members,commands,privateWelcome,personality,spamWatch,spamDelete;String botId="",custom; final LinkedHashMap<String,ArrayDeque<Long>> activity=new LinkedHashMap<>(); final HashMap<String,Long> spamAlerts=new HashMap<>();long lastReply=0;long restBlockedUntil=0;String ownerId="";String logChannel="";boolean mod,raidWatch,filterLinks,filterDelete,logEdits;String bannedWords="";final ArrayDeque<Long> joins=new ArrayDeque<>();long raidAlert=0;ScheduledFuture<?> publisher;boolean slash,stats;String appId="",selfRole="",decksUrl="",forumIds="",blockedDomains="";long observedMessages=0,observedJoins=0,observedLeaves=0;String publicChannel="",adminChannel="";boolean autoPunish,mentionWatch;int spamMinutes,mentionMinutes,thirdMinutes,fourthMinutes,laterMinutes;final LinkedHashMap<String,Long> infractions=new LinkedHashMap<>();
  static final MediaType JSON=MediaType.get("application/json; charset=utf-8");
  static JSONObject j(Object... kv){JSONObject x=new JSONObject();try{for(int i=0;i<kv.length;i+=2)x.put((String)kv[i],kv[i+1]==null?JSONObject.NULL:kv[i+1]);}catch(Exception ignored){}return x;}
  @Override public IBinder onBind(Intent i){return null;}
@@ -12,7 +12,7 @@ public class BotService extends Service {
  Notification note(String s){PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,BotService.class).setAction("STOP"),PendingIntent.FLAG_IMMUTABLE);return new Notification.Builder(this,"bot").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("DK Bot · Dek").setContentText(s).setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Parar",stop).build()).build();}
  void status(String s){p.edit().putString("status",s).apply();getSystemService(NotificationManager.class).notify(42,note(s));}
  synchronized void log(String s){String old=p.getString("log","");String line=new java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(new Date())+"  "+s+"\n"+old;p.edit().putString("log",line.substring(0,Math.min(5000,line.length()))).apply();}
- @Override public int onStartCommand(Intent i,int flags,int id){if(i!=null&&"STOP".equals(i.getAction())){p.edit().putBoolean("enabled",false).apply();stopSelf();return START_NOT_STICKY;}if(i!=null&&"PUBLISH".equals(i.getAction())&&running){enqueue(()->publish(false));return START_STICKY;}if(!p.getBoolean("enabled",false)){stopSelf();return START_NOT_STICKY;}startForeground(42,note("Conectando…"));running=true;loop.execute(()->{try{token=Vault.token(this);guild=p.getString("guild","");welcome=p.getString("welcomeChannel","");template=p.getString("welcomeText","");role=p.getString("role","");help=p.getString("help","");members=p.getBoolean("members",false);commands=p.getBoolean("commands",false);privateWelcome=p.getBoolean("privateWelcome",false);personality=p.getBoolean("personality",true);spamWatch=p.getBoolean("spamWatch",false);spamDelete=p.getBoolean("spamDelete",false);custom=p.getString("custom","");mod=p.getBoolean("mod",false);raidWatch=p.getBoolean("raidWatch",false);filterLinks=p.getBoolean("filterLinks",false);filterDelete=p.getBoolean("filterDelete",false);logEdits=p.getBoolean("logEdits",false);bannedWords=p.getString("bannedWords","");logChannel=p.getString("logChannel","");ownerId="";slash=p.getBoolean("slash",true);stats=p.getBoolean("stats",true);selfRole=p.getString("selfRole","");decksUrl=p.getString("decksUrl","");forumIds=p.getString("forumIds","");blockedDomains=p.getString("blockedDomains","");observedMessages=p.getLong("messages:"+guild,0);observedJoins=p.getLong("joins:"+guild,0);observedLeaves=p.getLong("leaves:"+guild,0);joins.clear();if(publisher!=null)publisher.cancel(false);publisher=loop.scheduleWithFixedDelay(()->publish(true),15,15,TimeUnit.SECONDS);activity.clear();spamAlerts.clear();if(token.isEmpty()||guild.isEmpty())throw new Exception();session="";resumeUrl="";seq=null;attempts=0;if(retry!=null)retry.cancel(false);connect();}catch(Exception e){fatal("Configure o token e o servidor.");}});return START_STICKY;}
+ @Override public int onStartCommand(Intent i,int flags,int id){if(i!=null&&"STOP".equals(i.getAction())){p.edit().putBoolean("enabled",false).apply();stopSelf();return START_NOT_STICKY;}if(i!=null&&"PUBLISH".equals(i.getAction())&&running){enqueue(()->publish(false));return START_STICKY;}if(!p.getBoolean("enabled",false)){stopSelf();return START_NOT_STICKY;}startForeground(42,note("Conectando…"));running=true;loop.execute(()->{try{token=Vault.token(this);guild=p.getString("guild","");welcome=p.getString("welcomeChannel","");template=p.getString("welcomeText","");role=p.getString("role","");help=p.getString("help","");members=p.getBoolean("members",false);commands=p.getBoolean("commands",false);privateWelcome=p.getBoolean("privateWelcome",false);personality=p.getBoolean("personality",true);spamWatch=p.getBoolean("spamWatch",false);spamDelete=p.getBoolean("spamDelete",false);custom=p.getString("custom","");mod=p.getBoolean("mod",false);raidWatch=p.getBoolean("raidWatch",false);filterLinks=p.getBoolean("filterLinks",false);filterDelete=p.getBoolean("filterDelete",false);logEdits=p.getBoolean("logEdits",false);bannedWords=p.getString("bannedWords","");logChannel=p.getString("logChannel","");publicChannel=p.getString("publicChannel","");adminChannel=p.getString("adminChannel","");autoPunish=p.getBoolean("autoPunish",false);mentionWatch=p.getBoolean("mentionWatch",false);spamMinutes=p.getInt("spamMinutes",1);mentionMinutes=p.getInt("mentionMinutes",5);thirdMinutes=p.getInt("thirdMinutes",5);fourthMinutes=p.getInt("fourthMinutes",10);laterMinutes=p.getInt("laterMinutes",30);infractions.clear();ownerId="";slash=p.getBoolean("slash",true);stats=p.getBoolean("stats",true);selfRole=p.getString("selfRole","");decksUrl=p.getString("decksUrl","");forumIds=p.getString("forumIds","");blockedDomains=p.getString("blockedDomains","");observedMessages=p.getLong("messages:"+guild,0);observedJoins=p.getLong("joins:"+guild,0);observedLeaves=p.getLong("leaves:"+guild,0);joins.clear();if(publisher!=null)publisher.cancel(false);publisher=loop.scheduleWithFixedDelay(()->publish(true),15,15,TimeUnit.SECONDS);activity.clear();spamAlerts.clear();if(token.isEmpty()||guild.isEmpty())throw new Exception();session="";resumeUrl="";seq=null;attempts=0;if(retry!=null)retry.cancel(false);connect();}catch(Exception e){fatal("Configure o token e o servidor.");}});return START_STICKY;}
  void enqueue(Runnable r){try{loop.execute(r);}catch(RejectedExecutionException ignored){}}
  void connect(){if(closed)return;generation++;long g=generation;if(heartbeat!=null)heartbeat.cancel(false);if(ws!=null)ws.cancel();ack=true;status("Conectando ao Discord…");String base=resumeUrl.startsWith("wss://")&&UriHost.valid(resumeUrl)?resumeUrl:"wss://gateway.discord.gg";String url=base.split("\\?")[0]+"/?v=10&encoding=json";url=url.replace(".gg//",".gg/");ws=wsClient.newWebSocket(new Request.Builder().url(url).build(),new WebSocketListener(){
  @Override public void onMessage(WebSocket w,String text){enqueue(()->{if(g==generation&&!closed)handle(text);});}
@@ -24,14 +24,14 @@ public class BotService extends Service {
  void send(JSONObject x){if(ws!=null)ws.send(x.toString());}
  void beat(){if(!ack){reconnect(5000);return;}ack=false;send(j("op",1,"d",seq));}
  void handle(String text){try{JSONObject x=new JSONObject(text);int op=x.optInt("op",-1);if(!x.isNull("s"))seq=x.optInt("s");JSONObject d=x.optJSONObject("d");switch(op){
- case 10: long interval=d.getLong("heartbeat_interval");if(heartbeat!=null)heartbeat.cancel(false);heartbeat=loop.scheduleAtFixedRate(()->beat(),(long)(interval*Math.random()),interval,TimeUnit.MILLISECONDS);if(!session.isEmpty()&&seq!=null)send(j("op",6,"d",j("token",token,"session_id",session,"seq",seq)));else send(j("op",2,"d",j("token",token,"intents",1+((members||raidWatch||stats)?2:0)+((commands||spamWatch||mod||filterLinks||!bannedWords.isEmpty()||!blockedDomains.isEmpty()||logEdits||stats)?512:0)+((commands||spamWatch||mod||filterLinks||!bannedWords.isEmpty()||!blockedDomains.isEmpty())?32768:0),"properties",j("os","android","browser","DK Bot","device","DK Bot"))));break;
+ case 10: long interval=d.getLong("heartbeat_interval");if(heartbeat!=null)heartbeat.cancel(false);heartbeat=loop.scheduleAtFixedRate(()->beat(),(long)(interval*Math.random()),interval,TimeUnit.MILLISECONDS);if(!session.isEmpty()&&seq!=null)send(j("op",6,"d",j("token",token,"session_id",session,"seq",seq)));else send(j("op",2,"d",j("token",token,"intents",1+((members||raidWatch||stats||valid(logChannel))?2:0)+((commands||spamWatch||mentionWatch||mod||filterLinks||!bannedWords.isEmpty()||!blockedDomains.isEmpty()||logEdits||stats)?512:0)+((commands||spamWatch||mentionWatch||mod||filterLinks||!bannedWords.isEmpty()||!blockedDomains.isEmpty())?32768:0),"properties",j("os","android","browser","DK Bot","device","DK Bot"))));break;
  case 11:ack=true;break;case 1:send(j("op",1,"d",seq));break;case 7:reconnect(5000);break;case 9:if(!x.optBoolean("d",false)){session="";seq=null;resumeUrl="";}reconnect(5000+(long)(Math.random()*3000));break;
  case 0: String type=x.optString("t");if("READY".equals(type)){botId=d.getJSONObject("user").optString("id");session=d.optString("session_id");resumeUrl=d.optString("resume_gateway_url");attempts=0;status("Online · "+d.getJSONObject("user").optString("username","Dek"));log("Conexão estabelecida.");JSONObject app=d.optJSONObject("application");appId=app==null?botId:app.optString("id",botId);if(slash)registerSlash();}else if("RESUMED".equals(type)){attempts=0;status("Online · reconectado");log("Sessão retomada.");}else if(d!=null&&"GUILD_CREATE".equals(type)&&guild.equals(d.optString("id"))){ownerId=d.optString("owner_id");}
  else if(d!=null&&"GUILD_UPDATE".equals(type)&&guild.equals(d.optString("id"))){ownerId=d.optString("owner_id",ownerId);}
  else if(d!=null&&guild.equals(d.optString("guild_id"))){
- if((members||raidWatch||stats)&&"GUILD_MEMBER_ADD".equals(type)){if(stats){observedJoins++;p.edit().putLong("joins:"+guild,observedJoins).apply();}if(members||raidWatch)join(d);}
- if(stats&&"GUILD_MEMBER_REMOVE".equals(type)){observedLeaves++;p.edit().putLong("leaves:"+guild,observedLeaves).apply();}if(members&&"GUILD_MEMBER_REMOVE".equals(type)){JSONObject u=d.optJSONObject("user");audit("Membro saiu: "+(u==null?"?":u.optString("id")));}
- if("MESSAGE_CREATE".equals(type)){JSONObject a=d.optJSONObject("author");if(stats&&a!=null&&!a.optBoolean("bot")&&!d.has("webhook_id")){observedMessages++;p.edit().putLong("messages:"+guild,observedMessages).apply();}if(commands||spamWatch||mod||filterLinks||!bannedWords.isEmpty()||!blockedDomains.isEmpty())message(d);}if(slash&&"INTERACTION_CREATE".equals(type))interaction(d);
+ if((members||raidWatch||stats||valid(logChannel))&&"GUILD_MEMBER_ADD".equals(type)){if(stats){observedJoins++;p.edit().putLong("joins:"+guild,observedJoins).apply();}if(members||raidWatch||valid(logChannel))join(d);}
+ if(stats&&"GUILD_MEMBER_REMOVE".equals(type)){observedLeaves++;p.edit().putLong("leaves:"+guild,observedLeaves).apply();}if((members||valid(logChannel))&&"GUILD_MEMBER_REMOVE".equals(type)){JSONObject u=d.optJSONObject("user");if(u!=null)record("Membro saiu",0x99AAB5,"**Usuário:** "+u.optString("username")+"\n**ID:** "+u.optString("id"));}
+ if("MESSAGE_CREATE".equals(type)){JSONObject a=d.optJSONObject("author");if(stats&&a!=null&&!a.optBoolean("bot")&&!d.has("webhook_id")){observedMessages++;p.edit().putLong("messages:"+guild,observedMessages).apply();}if(commands||spamWatch||mentionWatch||mod||filterLinks||!bannedWords.isEmpty()||!blockedDomains.isEmpty())message(d);}if(slash&&"INTERACTION_CREATE".equals(type))interaction(d);
  if(logEdits&&("MESSAGE_DELETE".equals(type)||"MESSAGE_DELETE_BULK".equals(type)||("MESSAGE_UPDATE".equals(type)&&d.has("content"))))audit(("MESSAGE_UPDATE".equals(type)?"Mensagem editada":"MESSAGE_DELETE_BULK".equals(type)?"Mensagens excluídas":"Mensagem excluída")+" · canal "+d.optString("channel_id")+" · "+d.optString("id","lote"));
  }break;
  }}catch(Exception e){log("Evento inválido ignorado.");}}
@@ -40,18 +40,23 @@ public class BotService extends Service {
  void fatal(String s){log(s);status(s);p.edit().putBoolean("enabled",false).apply();stopSelf();}
  boolean valid(String x){return x!=null&&x.matches("[0-9]{15,22}");}
  void join(JSONObject d){
- JSONObject u=d.optJSONObject("user");if(u==null||u.optBoolean("bot"))return;String id=u.optString("id");if(!valid(id))return;audit("Novo membro: "+id);
- if(raidWatch){long now=System.currentTimeMillis();while(!joins.isEmpty()&&now-joins.peekFirst()>30000)joins.removeFirst();joins.addLast(now);if(joins.size()>=5&&now-raidAlert>60000){raidAlert=now;audit("Alerta de possível raid: cinco ou mais entradas em 30 segundos.");}}
- if(members&&privateWelcome&&!template.isEmpty()){
-  String text=template.replace("{user}","<@"+id+">");
-  final String auth=token;
-  try{rest.execute(()->{if(closed||!auth.equals(token))return;JSONObject dm=call(auth,"POST","/users/@me/channels",j("recipient_id",id));
-   if(dm==null||!valid(dm.optString("id"))){log("Boas-vindas privadas não entregues.");return;}
-   JSONObject sent=call(auth,"POST","/channels/"+dm.optString("id")+"/messages",j("embeds",new JSONArray().put(j("description",text,"color",31743)),"allowed_mentions",j("parse",new JSONArray())));
-   log(sent!=null?"Boas-vindas privadas enviadas.":"Boas-vindas privadas não entregues.");
-  });}catch(RejectedExecutionException ignored){}
+ JSONObject u=d.optJSONObject("user");if(u==null||u.optBoolean("bot"))return;String id=u.optString("id");if(!valid(id))return;
+ if(raidWatch){long now=System.currentTimeMillis();while(!joins.isEmpty()&&now-joins.peekFirst()>30000)joins.removeFirst();joins.addLast(now);if(joins.size()>=5&&now-raidAlert>60000){raidAlert=now;record("Possível raid",0xED4245,"Cinco ou mais entradas em 30 segundos. Análise manual necessária.");}}
+ final String auth=token,g=guild,name=u.optString("username",id),joined=d.optString("joined_at","");final boolean welcomeEnabled=members&&privateWelcome&&!template.isEmpty();final String msg=template,autoRole=role;
+ try{rest.execute(()->{
+ if(closed||!auth.equals(token)||!g.equals(guild))return;
+ boolean delivered=welcomeEnabled&&dm(auth,id,"",msg.replace("{user}","<@"+id+">"),0x2485FF);
+ String created="Indisponível";try{created=discordDate((Long.parseUnsignedLong(id)>>>22)+1420070400000L);}catch(Exception ignored){}
+ String entry=discordDate(System.currentTimeMillis());try{entry=discordDate(java.time.Instant.parse(joined).toEpochMilli());}catch(Exception ignored){}
+ record("Novo membro",0x23A559,"**Usuário:** "+name+"\n**ID:** "+id+"\n**Conta criada:** "+created+"\n**Entrada:** "+entry+"\n**Boas-vindas no privado:** "+(!welcomeEnabled?"Desativadas":delivered?"Enviadas":"Não entregues"));
+ if(members&&valid(autoRole))call(auth,"PUT","/guilds/"+g+"/members/"+id+"/roles/"+autoRole,null);
+ });}catch(RejectedExecutionException ignored){}
  }
- if(members&&valid(role))api("PUT","/guilds/"+guild+"/members/"+id+"/roles/"+role,null);
+ String discordDate(long ms){return "<t:"+(ms/1000)+":f>";}
+ boolean dm(String auth,String id,String title,String body,int color){
+ JSONObject channel=call(auth,"POST","/users/@me/channels",j("recipient_id",id));if(channel==null||!valid(channel.optString("id")))return false;
+ JSONObject embed=j("description",body,"color",color);if(!title.isEmpty())try{embed.put("title",title);}catch(Exception ignored){}
+ return call(auth,"POST","/channels/"+channel.optString("id")+"/messages",j("embeds",new JSONArray().put(embed),"allowed_mentions",j("parse",new JSONArray())))!=null;
  }
  String norm(String s){return java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT),java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","").trim();}
  void message(JSONObject d){
@@ -61,20 +66,26 @@ public class BotService extends Service {
  long now=System.currentTimeMillis();
  if(mod&&content.startsWith("!")&&moderate(ch,user,content))return;
  boolean protectedUser=user.equals(ownerId)||!valid(ownerId);
- if(!protectedUser&&(filterLinks||!bannedWords.isEmpty()||!blockedDomains.isEmpty())){
- String normalized=norm(content);boolean match=filterLinks&&normalized.matches("(?s).*(discord\\.gg/|discord(?:app)?\\.com/invite/).*");
- if(blockedDomain(content))match=true;
- for(String word:bannedWords.split("\n")){String w=norm(word);if(!w.isEmpty()&&normalized.contains(w)){match=true;break;}}
- if(match){audit("Filtro acionado · usuário "+user+" · canal "+ch);if(filterDelete&&valid(mid)){api("DELETE","/channels/"+ch+"/messages/"+mid,null);return;}}
+ if(!protectedUser){
+  String normalized=norm(content),reason="";boolean suspicious=false;
+  if(blockedDomain(content)){reason="Domínio bloqueado; análise manual";suspicious=true;}
+  else if(filterLinks&&normalized.matches("(?s).*(discord\\.gg/|discord(?:app)?\\.com/invite/).*"))reason="Convite não autorizado";
+  else for(String word:bannedWords.split("\n")){String w=norm(word);if(!w.isEmpty()&&normalized.contains(w)){reason="Palavra ou frase bloqueada";break;}}
+  JSONArray mentions=d.optJSONArray("mentions"),roleMentions=d.optJSONArray("mention_roles");
+  int count=(mentions==null?0:mentions.length())+(roleMentions==null?0:roleMentions.length());
+  boolean mass=mentionWatch&&(count>=5||d.optBoolean("mention_everyone"));
+  boolean flood=false;
+  if(spamWatch){String k=ch+":"+user;ArrayDeque<Long> q=activity.computeIfAbsent(k,x->new ArrayDeque<>());while(!q.isEmpty()&&now-q.peekFirst()>8000)q.removeFirst();q.addLast(now);while(q.size()>20)q.removeFirst();flood=q.size()>=6;if(activity.size()>500){String old=activity.keySet().iterator().next();activity.remove(old);}}
+  if(suspicious||!reason.isEmpty()||mass||flood){
+   String why=!reason.isEmpty()?reason:mass?"Excesso de menções":"Spam ou flood";
+   int initial=suspicious?0:mass?mentionMinutes:flood?spamMinutes:0;
+   boolean delete=suspicious||!reason.isEmpty()?filterDelete:mass?filterDelete:spamDelete;
+   String k=user;long last=infractions.getOrDefault(k,0L);
+   if(now-last>=30000){infractions.put(k,now);if(infractions.size()>1000)infractions.remove(infractions.keySet().iterator().next());automatic(user,ch,mid,why,initial,delete,suspicious);}
+   return;
+  }
  }
- if(spamWatch&&!protectedUser){
-  String k=ch+":"+user;ArrayDeque<Long> q=activity.computeIfAbsent(k,x->new ArrayDeque<>());
-  while(!q.isEmpty()&&now-q.peekFirst()>8000)q.removeFirst();q.addLast(now);
-  if(q.size()>=6&&now-spamAlerts.getOrDefault(k,0L)>30000){spamAlerts.put(k,now);audit("Possível spam · usuário "+user+" · canal "+ch);}
-  if(activity.size()>500){String old=activity.keySet().iterator().next();activity.remove(old);spamAlerts.remove(old);}
-  if(spamDelete&&q.size()>=6&&valid(mid)){api("DELETE","/channels/"+ch+"/messages/"+mid,null);return;}
- }
- if(!commands||now-lastReply<1500)return;
+ if(!commands||now-lastReply<1500||(valid(publicChannel)&&!publicChannel.equals(ch)))return;
  String cmd=norm(content),answer=null;
  if(cmd.equals("!ping"))answer="Dek está online!";
  else if(cmd.equals("!comandos"))answer="!ping · !ajuda · !comandos. Também pode me mencionar para conversar.";
@@ -102,7 +113,7 @@ public class BotService extends Service {
  JSONObject call(String auth,String method,String path,JSONObject body){
  if(closed||!auth.equals(token)||System.currentTimeMillis()<restBlockedUntil)return null;
  try{
- Request.Builder b=new Request.Builder().url("https://discord.com/api/v10"+path).header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.2.0)");
+ Request.Builder b=new Request.Builder().url("https://discord.com/api/v10"+path).header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.4.0)");
  b.method(method,method.equals("DELETE")||method.equals("GET")?null:RequestBody.create(body==null?"":body.toString(),JSON));
  try(Response r=http.newCall(b.build()).execute()){
  String raw=r.body()==null?"":r.body().string();
@@ -114,52 +125,55 @@ public class BotService extends Service {
  }
  void api(String method,String path,JSONObject body){String auth=token;try{rest.execute(()->{if(call(auth,method,path,body)!=null)log("Ação executada.");});}catch(RejectedExecutionException ignored){}}
 
- void audit(String s){
- log(s);final String channel=logChannel,auth=token,g=guild;
- if(!valid(channel))return;
- try{rest.execute(()->{JSONObject ch=call(auth,"GET","/channels/"+channel,null);
- if(ch==null||!g.equals(ch.optString("guild_id")))return;
- JSONArray overwrites=ch.optJSONArray("permission_overwrites");boolean denied=false;
- if(overwrites!=null)for(int i=0;i<overwrites.length();i++){JSONObject o=overwrites.optJSONObject(i);if(o!=null&&g.equals(o.optString("id"))){try{denied=new java.math.BigInteger(o.optString("deny","0")).testBit(10);}catch(Exception ignored){}}}
- if(!denied){log("Registro remoto ignorado: negue Ver canal a @everyone no canal privado.");return;}
- call(auth,"POST","/channels/"+channel+"/messages",j("content",s,"allowed_mentions",j("parse",new JSONArray())));
+ void audit(String s){int color=0x2485FF;String low=norm(s);if(low.contains("ban")||low.contains("kick")||low.contains("expuls"))color=0xED4245;else if(low.contains("timeout")||low.contains("castigo"))color=0xE67E22;else if(low.contains("advertencia")||low.contains("spam")||low.contains("filtro"))color=0xF0B232;record("Atividade da administração",color,s);}
+ void record(String title,int color,String s){
+ log(title+" · "+s.replace("\n"," · "));final String channel=logChannel,auth=token,g=guild;if(!valid(channel))return;
+ try{rest.execute(()->{if(!privateTextChannel(auth,g,channel)){log("Registro remoto ignorado: canal privado inválido ou @everyone pode ver.");return;}
+ call(auth,"POST","/channels/"+channel+"/messages",j("embeds",new JSONArray().put(j("title",title,"description",s.length()>3500?s.substring(0,3500):s,"color",color,"timestamp",java.time.Instant.now().toString(),"footer",j("text","DK Society · Registros"))),"allowed_mentions",j("parse",new JSONArray())));
  });}catch(RejectedExecutionException ignored){}
  }
- String memberId(String raw){String s=raw.replace("<@!","").replace("<@","").replace(">","");return valid(s)?s:"";}
+ boolean privateTextChannel(String auth,String g,String channel){
+ if(!valid(channel))return false;JSONObject ch=call(auth,"GET","/channels/"+channel,null);if(ch==null||!g.equals(ch.optString("guild_id"))||ch.optInt("type")!=0)return false;
+ JSONArray list=ch.optJSONArray("permission_overwrites");if(list!=null)for(int i=0;i<list.length();i++){JSONObject o=list.optJSONObject(i);if(o!=null&&g.equals(o.optString("id"))){try{return new java.math.BigInteger(o.optString("deny","0")).testBit(10)&&!new java.math.BigInteger(o.optString("allow","0")).testBit(10);}catch(Exception ignored){return false;}}}return false;
+ }
+ boolean staffProtected(String auth,String g,String user,JSONObject member){
+ if(user.equals(ownerId)||user.equals(botId)||member==null)return true;
+ JSONObject roles=call(auth,"GET","/guilds/"+g+"/roles",null);if(roles==null)return true;JSONArray list=roles.optJSONArray("items"),current=member.optJSONArray("roles");if(list==null||current==null)return true;
+ HashSet<String> mine=new HashSet<>();mine.add(g);for(int i=0;i<current.length();i++)mine.add(current.optString(i));
+ try{for(int i=0;i<list.length();i++){JSONObject r=list.optJSONObject(i);if(r!=null&&mine.contains(r.optString("id"))){java.math.BigInteger bits=new java.math.BigInteger(r.optString("permissions","0"));for(int bit:new int[]{1,2,3,5,13,28,34,40})if(bits.testBit(bit))return true;}}}catch(Exception e){return true;}return false;
+ }
+ int warningCount(String g,String user,boolean add){
+ String key="warnings24:"+g+":"+user;long now=System.currentTimeMillis();JSONArray active=new JSONArray();
+ try{JSONArray old=new JSONArray(p.getString(key,"[]"));for(int i=0;i<old.length();i++){long t=old.optLong(i,0);if(t>0&&t<=now&&now-t<86400000L)active.put(t);}}catch(Exception ignored){}
+ if(add)active.put(now);p.edit().putString(key,active.toString()).apply();return active.length();
+ }
+ int progressive(int count){return count>=5?laterMinutes:count==4?fourthMinutes:count==3?thirdMinutes:0;}
+ boolean timeoutMember(String auth,String g,String user,JSONObject member,int minutes){
+ if(minutes<=0)return false;java.time.Instant until=java.time.Instant.now().plusSeconds(minutes*60L);
+ try{java.time.Instant existing=java.time.Instant.parse(member.optString("communication_disabled_until"));if(existing.isAfter(until))return true;}catch(Exception ignored){}
+ return call(auth,"PATCH","/guilds/"+g+"/members/"+user,j("communication_disabled_until",until.toString()))!=null;
+ }
+ String warning(String auth,String g,String user,JSONObject member,String reason,int initial,boolean progress){
+ int count=warningCount(g,user,true),minutes=Math.max(initial,progress?progressive(count):0);
+ boolean punished=minutes>0&&timeoutMember(auth,g,user,member,minutes);
+ String detail="**Motivo:** "+reason+"\n**Advertências ativas:** "+count+"\nCada advertência expira após 24 horas."+(minutes>0?"\n**Castigo:** "+(punished?minutes+" min (ou castigo anterior mais longo)":"Não aplicado; confira permissões."):"");
+ boolean sent=dm(auth,user,punished?"Castigo temporário":"Advertência recebida",detail,punished?0xE67E22:0xF0B232);
+ record(punished?"Castigo temporário":"Advertência",punished?0xE67E22:0xF0B232,"**Membro:** "+user+"\n"+detail+"\n**Aviso privado:** "+(sent?"Enviado":"Não entregue"));
+ return "Advertência registrada. Ativas: "+count+(minutes>0?punished?". Castigo aplicado.":". Castigo não aplicado.":"")+".";
+ }
+ void automatic(String user,String ch,String mid,String reason,int initial,boolean delete,boolean suspicious){
+ String auth=token,g=guild;try{rest.execute(()->{if(closed||!auth.equals(token)||!g.equals(guild))return;
+ JSONObject member=call(auth,"GET","/guilds/"+g+"/members/"+user,null);
+ if(staffProtected(auth,g,user,member))return;
+ if(delete&&valid(mid))call(auth,"DELETE","/channels/"+ch+"/messages/"+mid,null);
+ if(autoPunish&&!suspicious)warning(auth,g,user,member,reason,initial,true);
+ else record(suspicious?"Link suspeito · revisar":"Infração detectada",0xF0B232,"**Membro:** "+user+"\n**Canal:** <#"+ch+">\n**Motivo:** "+reason+"\nNenhuma punição automática aplicada.");
+ });}catch(RejectedExecutionException ignored){}
+ }
  boolean moderate(String ch,String user,String content){
  String[] a=content.trim().split("\\s+",4);String cmd=norm(a[0]);
  if(!Arrays.asList("!mod","!warn","!avisar","!avisos","!timeout","!silenciar","!untimeout","!dessilenciar","!kick","!expulsar","!ban","!banir","!unban","!desbanir","!clear","!limpar").contains(cmd))return false;
- if(!valid(ownerId)||!ownerId.equals(user))return true;
- if(cmd.equals("!mod")){post(ch,"Comandos do dono: !warn @membro motivo | !avisos @membro | !timeout @membro minutos motivo | !untimeout @membro | !kick @membro motivo | !ban @membro motivo | !unban ID | !clear quantidade (1–50).");return true;}
- boolean clear=cmd.equals("!clear")||cmd.equals("!limpar");String target=a.length>1?memberId(a[1]):"";
- if(!clear&&(!valid(target)||target.equals(ownerId)||target.equals(botId))){post(ch,"Informe um membro válido, diferente do dono e do bot.");return true;}
- String reason=a.length>2?a[2]+(a.length>3?" "+a[3]:""):"Sem motivo informado.";
- String auth=token,g=guild;
- try{rest.execute(()->{
- try{
- if(clear){
- int n=Integer.parseInt(a.length>1?a[1]:"0");if(n<1||n>50){post(ch,"Informe de 1 a 50 mensagens.");return;}
- JSONObject data=call(auth,"GET","/channels/"+ch+"/messages?limit="+n,null);if(data==null)return;
- JSONArray rows=data.optJSONArray("items"),ids=new JSONArray();long limit=System.currentTimeMillis()-14L*86400000+60000;
- if(rows!=null)for(int k=0;k<rows.length();k++){JSONObject m=rows.optJSONObject(k);if(m==null)continue;String id=m.optString("id");if(valid(id)&&(Long.parseUnsignedLong(id)>>>22)+1420070400000L>limit)ids.put(id);}
- JSONObject done=ids.length()==0?null:ids.length()==1?call(auth,"DELETE","/channels/"+ch+"/messages/"+ids.getString(0),null):call(auth,"POST","/channels/"+ch+"/messages/bulk-delete",j("messages",ids));
- if(done!=null)audit("Limpeza: "+ids.length()+" mensagens · canal "+ch);else post(ch,"Não foi possível limpar mensagens recentes.");return;
- }
- String key="warn:"+g+":"+target;
- if(cmd.equals("!avisos")){post(ch,"Advertências registradas para "+target+": "+p.getInt(key,0));return;}
- if(cmd.equals("!warn")||cmd.equals("!avisar")){
- if(call(auth,"GET","/guilds/"+g+"/members/"+target,null)==null){post(ch,"Membro não encontrado.");return;}
- int count=p.getInt(key,0)+1;p.edit().putInt(key,count).apply();audit("Advertência "+count+" · membro "+target+" · "+reason);post(ch,"Advertência registrada. Total: "+count+".");return;
- }
- JSONObject result=null;
- if(cmd.equals("!timeout")||cmd.equals("!silenciar")){int mins=Integer.parseInt(a.length>2?a[2]:"0");if(mins<1||mins>40320){post(ch,"Use de 1 a 40320 minutos.");return;}result=call(auth,"PATCH","/guilds/"+g+"/members/"+target,j("communication_disabled_until",java.time.Instant.now().plusSeconds(mins*60L).toString()));}
- else if(cmd.equals("!untimeout")||cmd.equals("!dessilenciar"))result=call(auth,"PATCH","/guilds/"+g+"/members/"+target,j("communication_disabled_until",JSONObject.NULL));
- else if(cmd.equals("!kick")||cmd.equals("!expulsar"))result=call(auth,"DELETE","/guilds/"+g+"/members/"+target,null);
- else if(cmd.equals("!ban")||cmd.equals("!banir"))result=call(auth,"PUT","/guilds/"+g+"/bans/"+target,j("delete_message_seconds",0));
- else if(cmd.equals("!unban")||cmd.equals("!desbanir"))result=call(auth,"DELETE","/guilds/"+g+"/bans/"+target,null);
- if(result!=null){audit("Moderação "+cmd+" · membro "+target+" · "+reason);post(ch,"Ação concluída.");}else post(ch,"Discord recusou a ação. Confira permissões e hierarquia dos cargos.");
- }catch(Exception ex){post(ch,"Confira o formato do comando. Use !mod.");}
- });}catch(RejectedExecutionException ignored){}
+ if(valid(ownerId)&&ownerId.equals(user)&&valid(adminChannel)&&adminChannel.equals(ch))post(ch,"Use os comandos / para moderação no canal privado.");
  return true;
  }
  void publish(boolean scheduled){
@@ -206,13 +220,13 @@ public class BotService extends Service {
  arr.put(slashCmd("kick","Expulsar membro","0",opt("membro","Membro",6,true),opt("motivo","Motivo",3,false)));
  arr.put(slashCmd("ban","Banir membro","0",opt("membro","Membro",6,true),opt("motivo","Motivo",3,false)));
  arr.put(slashCmd("unban","Desbanir membro","0",opt("id","ID do usuário",3,true)));
- arr.put(slashCmd("clear","Limpar mensagens recentes","0",opt("quantidade","De 1 a 50",4,true)));
+ arr.put(slashCmd("clear","Limpar mensagens recentes","0",opt("quantidade","De 1 a 50",4,true),opt("canal","ID do canal a limpar",3,true)));
  arr.put(slashCmd("resolver","Arquivar publicação de um fórum configurado","0",opt("canal","ID da publicação (opcional)",3,false)));
  arr.put(slashCmd("reabrir","Reabrir publicação de um fórum configurado","0",opt("canal","ID da publicação (opcional)",3,false)));
  String auth=token,g=guild,application=appId;
  try{rest.execute(()->{
  if(closed||!auth.equals(token))return;
- try{Request rq=new Request.Builder().url("https://discord.com/api/v10/applications/"+application+"/guilds/"+g+"/commands").header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.3.0)").put(RequestBody.create(arr.toString(),JSON)).build();
+ try{Request rq=new Request.Builder().url("https://discord.com/api/v10/applications/"+application+"/guilds/"+g+"/commands").header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.4.0)").put(RequestBody.create(arr.toString(),JSON)).build();
  try(Response r=http.newCall(rq).execute()){log(r.isSuccessful()?"Comandos / registrados no servidor.":"Registro de comandos / recusado ("+r.code()+").");}
  }catch(Exception e){log("Falha de rede ao registrar comandos /.");}
  });}catch(RejectedExecutionException ignored){}
@@ -235,7 +249,7 @@ public class BotService extends Service {
  });
  }
  String slashResult(String auth,String g,String ch,String user,JSONObject data)throws Exception{
- String name=data.optString("name"),target=arg(data,"membro",user),reason=arg(data,"motivo","Sem motivo informado.");
+ String name=data.optString("name"),target=arg(data,"membro",user),reason=arg(data,"motivo","Sem motivo informado.");if(reason.length()>500)reason=reason.substring(0,500);if(Arrays.asList("ping","ajuda","decks","userinfo","serverinfo","cargo").contains(name)&&valid(publicChannel)&&!publicChannel.equals(ch))return "Use o canal <#"+publicChannel+">.";
  switch(name){
  case "ping":return "Dek está online!";
  case "ajuda":return help.isEmpty()?"Confira o fórum de ajuda da comunidade.":help;
@@ -256,7 +270,7 @@ public class BotService extends Service {
  return has?"Cargo removido.":"Cargo adicionado.";
  }
  }
- if(!mod||!valid(ownerId)||!ownerId.equals(user))return "Comando reservado ao dono do servidor.";
+ if(!mod||!valid(ownerId)||!ownerId.equals(user))return "Comando reservado ao dono do servidor.";if(!valid(adminChannel)||!adminChannel.equals(ch)||!privateTextChannel(auth,g,ch))return "Use o canal privado de comandos configurado no DK Bot.";
  if(name.equals("resolver")||name.equals("reabrir")){
  String thread=arg(data,"canal",ch);if(!valid(thread))return "Informe o ID da publicação.";
  JSONObject info=call(auth,"GET","/channels/"+thread,null);if(info==null||!g.equals(info.optString("guild_id"))||info.optInt("type")!=11)return "Use em uma publicação válida.";
@@ -267,7 +281,7 @@ public class BotService extends Service {
  audit("Fórum: "+name+" · publicação "+thread);return "Publicação "+(name.equals("resolver")?"arquivada.":"reaberta.");
  }
  if(name.equals("clear")){
- int n=Integer.parseInt(arg(data,"quantidade","0"));if(n<1||n>50||!valid(ch))return "Informe de 1 a 50.";
+ int n=Integer.parseInt(arg(data,"quantidade","0"));ch=arg(data,"canal","");if(n<1||n>50||!valid(ch))return "Informe de 1 a 50 e o ID do canal.";JSONObject dest=call(auth,"GET","/channels/"+ch,null);if(dest==null||!g.equals(dest.optString("guild_id")))return "Canal inválido ou fora do servidor.";
  JSONObject messages=call(auth,"GET","/channels/"+ch+"/messages?limit="+n,null);if(messages==null)return "Não foi possível consultar as mensagens.";
  JSONArray rows=messages.optJSONArray("items"),ids=new JSONArray();long limit=System.currentTimeMillis()-14L*86400000+60000;
  if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject m=rows.optJSONObject(i);if(m==null)continue;String id=m.optString("id");if(valid(id)&&(Long.parseUnsignedLong(id)>>>22)+1420070400000L>limit)ids.put(id);}
@@ -277,11 +291,8 @@ public class BotService extends Service {
  }
  if(name.equals("unban"))target=arg(data,"id","");
  if(!valid(target)||target.equals(ownerId)||target.equals(botId))return "Membro inválido ou protegido.";
- String key="warn:"+g+":"+target;
- if(name.equals("avisos"))return "Advertências: "+p.getInt(key,0);
- if(name.equals("warn")){
- if(call(auth,"GET","/guilds/"+g+"/members/"+target,null)==null)return "Membro não encontrado.";
- int count=p.getInt(key,0)+1;p.edit().putInt(key,count).apply();audit("Advertência "+count+" · membro "+target+" · "+reason);return "Advertência registrada. Total: "+count;}
+ if(name.equals("avisos"))return "Advertências ativas nas últimas 24 horas: "+warningCount(g,target,false);
+ if(name.equals("warn")){JSONObject member=call(auth,"GET","/guilds/"+g+"/members/"+target,null);if(member==null)return "Membro não encontrado.";return warning(auth,g,target,member,reason,0,autoPunish&&!staffProtected(auth,g,target,member));}
  JSONObject result=null;
  switch(name){
  case "timeout":int min=Integer.parseInt(arg(data,"minutos","0"));if(min<1||min>40320)return "Use de 1 a 40320 minutos.";result=call(auth,"PATCH","/guilds/"+g+"/members/"+target,j("communication_disabled_until",java.time.Instant.now().plusSeconds(min*60L).toString()));break;
@@ -292,7 +303,7 @@ public class BotService extends Service {
  default:return "Comando desconhecido.";
  }
  if(result==null)return "Discord recusou a ação. Confira as permissões e a hierarquia.";
- audit("Moderação /"+name+" · membro "+target+" · "+reason);return "Ação concluída.";
+ int color=name.equals("ban")||name.equals("kick")?0xED4245:name.equals("timeout")?0xE67E22:0x2485FF;boolean notify=Arrays.asList("ban","kick","timeout","untimeout").contains(name);boolean sent=notify&&dm(auth,target,"Ação da moderação","**Ação:** "+name+"\n**Motivo:** "+reason+(name.equals("timeout")?"\n**Duração:** "+arg(data,"minutos","")+" min":""),color);record("Moderação · "+name,color,"**Membro:** "+target+"\n**Motivo:** "+reason+(notify?"\n**Aviso privado:** "+(sent?"Enviado":"Não entregue"):""));return "Ação concluída.";
  }
  @Override public void onDestroy(){closed=true;running=false;if(ws!=null)ws.cancel();if(loop!=null)loop.shutdownNow();if(rest!=null)rest.shutdownNow();if(p.getBoolean("enabled",false))p.edit().putString("status","Serviço encerrado pelo sistema.").apply();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
 }
