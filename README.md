@@ -1,0 +1,3 @@
+# DK Webhook
+Android 8+ · Editor de webhooks do Discord para a DK Society.
+Editor visual e JSON, prévia, modelos, histórico, edição e exclusão. URLs e histórico são armazenados no Android Keystore (AES-GCM); nenhum webhook é incluído no código. O aplicativo envia diretamente ao Discord e não tem cotas próprias. Limites da API do Discord continuam aplicáveis. Prévia de imagens HTTPS pode contatar os respectivos servidores. A edição de mensagens anteriores exige o ID e o webhook original; não recupera automaticamente seu conteúdo. A compilação de teste é feita pelo GitHub Actions. Não se destina a disparos em massa.
