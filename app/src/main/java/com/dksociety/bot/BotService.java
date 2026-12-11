@@ -113,7 +113,7 @@ public class BotService extends Service {
  JSONObject call(String auth,String method,String path,JSONObject body){
  if(closed||!auth.equals(token)||System.currentTimeMillis()<restBlockedUntil)return null;
  try{
- Request.Builder b=new Request.Builder().url("https://discord.com/api/v10"+path).header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.4.0)");
+ Request.Builder b=new Request.Builder().url("https://discord.com/api/v10"+path).header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.5.0)");
  b.method(method,method.equals("DELETE")||method.equals("GET")?null:RequestBody.create(body==null?"":body.toString(),JSON));
  try(Response r=http.newCall(b.build()).execute()){
  String raw=r.body()==null?"":r.body().string();
@@ -221,18 +221,26 @@ public class BotService extends Service {
  arr.put(slashCmd("ban","Banir membro","0",opt("membro","Membro",6,true),opt("motivo","Motivo",3,false)));
  arr.put(slashCmd("unban","Desbanir membro","0",opt("id","ID do usuário",3,true)));
  arr.put(slashCmd("clear","Limpar mensagens recentes","0",opt("quantidade","De 1 a 50",4,true),opt("canal","ID do canal a limpar",3,true)));
+ arr.put(slashCmd("aviso","Preparar publicação oficial com prévia","0",
+ limitOpt("canal","Canal de publicação",7,true,0,0),
+ limitOpt("titulo","Título personalizado",3,true,1,150),
+ limitOpt("mensagem","Texto da publicação",3,true,1,3500),
+ noticeType(),
+ limitOpt("link","URL opcional do botão",3,false,1,512),
+ limitOpt("botao","Nome do botão (opcional)",3,false,1,80)));
  arr.put(slashCmd("resolver","Arquivar publicação de um fórum configurado","0",opt("canal","ID da publicação (opcional)",3,false)));
  arr.put(slashCmd("reabrir","Reabrir publicação de um fórum configurado","0",opt("canal","ID da publicação (opcional)",3,false)));
  String auth=token,g=guild,application=appId;
  try{rest.execute(()->{
  if(closed||!auth.equals(token))return;
- try{Request rq=new Request.Builder().url("https://discord.com/api/v10/applications/"+application+"/guilds/"+g+"/commands").header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.4.0)").put(RequestBody.create(arr.toString(),JSON)).build();
+ try{Request rq=new Request.Builder().url("https://discord.com/api/v10/applications/"+application+"/guilds/"+g+"/commands").header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.5.0)").put(RequestBody.create(arr.toString(),JSON)).build();
  try(Response r=http.newCall(rq).execute()){log(r.isSuccessful()?"Comandos / registrados no servidor.":"Registro de comandos / recusado ("+r.code()+").");}
  }catch(Exception e){log("Falha de rede ao registrar comandos /.");}
  });}catch(RejectedExecutionException ignored){}
  }
  String arg(JSONObject data,String key,String fallback){JSONArray opts=data.optJSONArray("options");if(opts!=null)for(int i=0;i<opts.length();i++){JSONObject o=opts.optJSONObject(i);if(o!=null&&key.equals(o.optString("name")))return o.optString("value",fallback);}return fallback;}
  void interaction(JSONObject d){
+ if(d.optInt("type")==3){noticeClick(d);return;}
  if(d.optInt("type")!=2||!appId.equals(d.optString("application_id")))return;
  JSONObject data=d.optJSONObject("data"),member=d.optJSONObject("member");if(data==null||member==null)return;
  JSONObject u=member.optJSONObject("user");if(u==null)return;String user=u.optString("id"),iid=d.optString("id"),it=d.optString("token"),ch=d.optString("channel_id"),auth=token,g=guild,application=appId;
@@ -242,12 +250,108 @@ public class BotService extends Service {
  http.newCall(rq).enqueue(new Callback(){
  public void onFailure(Call call,java.io.IOException ex){log("Falha ao confirmar comando /.");}
  public void onResponse(Call call,Response r){try(Response response=r){if(!response.isSuccessful()){log("Comando / não confirmado ("+response.code()+").");return;}
- try{rest.execute(()->{String result;try{result=closed||!auth.equals(token)||!g.equals(guild)?"Configuração mudou. Tente novamente.":slashResult(auth,g,ch,user,data);}catch(Exception e){result="Não foi possível executar o comando.";}
+ try{rest.execute(()->{if("aviso".equals(data.optString("name"))){noticePreview(auth,g,ch,user,application,it,data);return;}String result;try{result=closed||!auth.equals(token)||!g.equals(guild)?"Configuração mudou. Tente novamente.":slashResult(auth,g,ch,user,data);}catch(Exception e){result="Não foi possível executar o comando.";}
  try{JSONObject reply=j("content",result.length()>1900?result.substring(0,1900):result,"allowed_mentions",j("parse",new JSONArray()));Request req=new Request.Builder().url("https://discord.com/api/v10/webhooks/"+application+"/"+it+"/messages/@original").patch(RequestBody.create(reply.toString(),JSON)).build();try(Response res=http.newCall(req).execute()){if(!res.isSuccessful())log("Falha ao responder comando /.");}}catch(Exception ignored){log("Falha de rede ao responder comando /.");}
  });}catch(RejectedExecutionException ignored){}
  }}
  });
  }
+
+ JSONObject limitOpt(String name,String desc,int type,boolean required,int min,int max){
+ JSONObject o=opt(name,desc,type,required);try{if(type==3){o.put("min_length",min);o.put("max_length",max);}else if(type==7)o.put("channel_types",new JSONArray().put(0).put(5));}catch(Exception ignored){}return o;
+ }
+ JSONObject noticeType(){JSONObject o=opt("tipo","Normal (padrão), importante ou crítico",3,false);try{o.put("choices",new JSONArray().put(j("name","Normal","value","normal")).put(j("name","Importante","value","importante")).put(j("name","Crítico","value","critico")));}catch(Exception ignored){}return o;}
+ static class NoticeDraft{
+ String user,guild,channel,source,application,auth,nonce;JSONObject panel;long expires;
+ }
+ final LinkedHashMap<String,NoticeDraft> notices=new LinkedHashMap<>();
+ JSONArray noMentions(){return new JSONArray();}
+ JSONObject noticeRow(JSONObject... buttons){return j("type",1,"components",new JSONArray(Arrays.asList(buttons)));}
+ JSONObject noticeText(String text){return j("type",10,"content",text);}
+ boolean noticeAuth(String auth,String g,String ch,String user,String app){
+ return !closed&&auth.equals(token)&&g.equals(guild)&&app.equals(appId)&&mod&&valid(ownerId)&&ownerId.equals(user)&&valid(adminChannel)&&adminChannel.equals(ch)&&privateTextChannel(auth,g,ch);
+ }
+ boolean noticePatch(String app,String it,JSONObject payload){
+ try{Request req=new Request.Builder().url("https://discord.com/api/v10/webhooks/"+app+"/"+it+"/messages/@original").patch(RequestBody.create(payload.toString(),JSON)).build();try(Response res=http.newCall(req).execute()){return res.isSuccessful();}}catch(Exception e){return false;}
+ }
+ void noticeStatus(String app,String it,String text,boolean v2){
+ JSONObject body=v2?j("flags",32768,"components",new JSONArray().put(noticeText(text)),"allowed_mentions",j("parse",noMentions())):j("content",text,"allowed_mentions",j("parse",noMentions()));
+ if(!noticePatch(app,it,body))log("Não foi possível atualizar a prévia do aviso.");
+ }
+ String noticeEmoji(String auth,String app,String kind,int color){
+ // Emojis de aplicação pertencem ao próprio Dek; não reutilizar os IDs de outro bot.
+ String name="dk_"+kind;String path="/applications/"+app+"/emojis";
+ JSONObject response=call(auth,"GET",path,null);if(response==null)return "";
+ JSONArray items=response.optJSONArray("items");if(items==null)return "";
+ for(int i=0;i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o!=null&&name.equals(o.optString("name"))&&valid(o.optString("id")))return "<:"+name+":"+o.optString("id")+"> ";}
+ try{
+ android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(128,128,android.graphics.Bitmap.Config.ARGB_8888);
+ android.graphics.Canvas canvas=new android.graphics.Canvas(bitmap);canvas.scale(128f/24f,128f/24f);
+ android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);p.setColor(0xFF000000|color);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.9f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+ android.graphics.Path q=new android.graphics.Path();
+ if(kind.equals("jailbreak")){
+ canvas.drawRoundRect(3,10,21,21,2,2,p);q.moveTo(7,10);q.lineTo(7,6);q.cubicTo(7,0.7f,17,0.7f,17,6);canvas.drawPath(q,p);canvas.drawLine(12,14,12,17,p);
+ }else if(kind.equals("aviso")){
+ q.moveTo(12,3);q.lineTo(22,20);q.lineTo(2,20);q.close();canvas.drawPath(q,p);canvas.drawLine(12,9,12,13,p);canvas.drawPoint(12,17,p);
+ }else if(kind.equals("alerta")){
+ q.moveTo(8,2);q.lineTo(16,2);q.lineTo(22,8);q.lineTo(22,16);q.lineTo(16,22);q.lineTo(8,22);q.lineTo(2,16);q.lineTo(2,8);q.close();canvas.drawPath(q,p);canvas.drawLine(12,7,12,12,p);canvas.drawPoint(12,16,p);
+ }else{
+ q.moveTo(3,9);q.lineTo(9,9);q.lineTo(20,4);q.lineTo(20,18);q.lineTo(9,13);q.lineTo(3,13);q.close();canvas.drawPath(q,p);canvas.drawLine(7,13,10,21,p);canvas.drawLine(10,21,13,20,p);canvas.drawLine(13,20,10,14,p);
+ }
+ java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);bitmap.recycle();
+ String image="data:image/png;base64,"+android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
+ JSONObject created=call(auth,"POST",path,j("name",name,"image",image));if(created!=null&&valid(created.optString("id")))return "<:"+name+":"+created.optString("id")+"> ";
+ }catch(Exception ignored){}return "";
+ }
+ void noticePreview(String auth,String g,String ch,String user,String app,String it,JSONObject data){
+ try{
+ if(!noticeAuth(auth,g,ch,user,app)){noticeStatus(app,it,"Use o canal privado de comandos do dono do servidor.",false);return;}
+ String dest=arg(data,"canal",""),title=arg(data,"titulo","").replace('\n',' ').replace('\r',' ').trim(),body=arg(data,"mensagem","").trim(),kind=arg(data,"tipo","normal"),link=arg(data,"link","").trim(),label=arg(data,"botao","").trim();
+ if(!valid(dest)||title.isEmpty()||title.length()>150||body.isEmpty()||body.length()>3500||label.length()>80||link.length()>512||(!label.isEmpty()&&link.isEmpty())){noticeStatus(app,it,"Confira o título, a mensagem e os campos do botão.",false);return;}
+ if(!link.isEmpty()){try{java.net.URI uri=java.net.URI.create(link);if(!Arrays.asList("http","https").contains(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null)throw new Exception();}catch(Exception e){noticeStatus(app,it,"Informe um link HTTP ou HTTPS válido.",false);return;}}
+ JSONObject info=call(auth,"GET","/channels/"+dest,null);
+ if(info==null||!g.equals(info.optString("guild_id"))||!(info.optInt("type")==0||info.optInt("type")==5)){noticeStatus(app,it,"Canal inválido ou inacessível.",false);return;}
+ int color=kind.equals("critico")?0xED4245:kind.equals("importante")?0xF0B232:0x2485FF;
+ String iconKind=kind.equals("critico")?"alerta":kind.equals("importante")?"aviso":norm(info.optString("name")).contains("jailbreak")?"jailbreak":"comunicado";
+ String emoji=noticeEmoji(auth,app,iconKind,color);
+ JSONArray inner=new JSONArray().put(noticeText("## "+emoji+title+"\n\n"+body));
+ if(!link.isEmpty())inner.put(j("type",14,"divider",true,"spacing",1)).put(noticeRow(j("type",2,"style",5,"label",label.isEmpty()?"Acessar link":label,"url",link)));
+ JSONObject panel=j("type",17,"accent_color",color,"components",inner);
+ long now=System.currentTimeMillis();notices.entrySet().removeIf(e->e.getValue().expires<=now);
+ while(notices.size()>=20)notices.remove(notices.keySet().iterator().next());
+ String id=UUID.randomUUID().toString().replace("-","").substring(0,24);
+ NoticeDraft draft=new NoticeDraft();draft.user=user;draft.guild=g;draft.channel=dest;draft.source=ch;draft.application=app;draft.auth=auth;draft.nonce=id;draft.panel=panel;draft.expires=now+600000L;notices.put(id,draft);
+ JSONArray components=new JSONArray().put(noticeText("**Prévia privada · destino:** <#"+dest+">\n"+(emoji.isEmpty()?"Ícone indisponível; a publicação ficará sem ícone.\n":"")+"Confirme para publicar em até 10 minutos.")).put(panel).put(noticeRow(j("type",2,"style",3,"label","Confirmar","custom_id","dk_notice:yes:"+id),j("type",2,"style",2,"label","Cancelar","custom_id","dk_notice:no:"+id)));
+ if(!noticePatch(app,it,j("flags",32768,"components",components,"allowed_mentions",j("parse",noMentions())))){notices.remove(id);noticeStatus(app,it,"Não foi possível montar a prévia. Nenhuma publicação foi enviada.",false);}
+ }catch(Exception e){noticeStatus(app,it,"Não foi possível preparar a publicação.",false);}
+ }
+ void noticeClick(JSONObject d){
+ if(!appId.equals(d.optString("application_id"))||!guild.equals(d.optString("guild_id")))return;
+ JSONObject data=d.optJSONObject("data"),member=d.optJSONObject("member");if(data==null||member==null)return;
+ JSONObject u=member.optJSONObject("user");if(u==null)return;
+ String custom=data.optString("custom_id"),user=u.optString("id"),ch=d.optString("channel_id"),iid=d.optString("id"),it=d.optString("token"),auth=token,g=guild,app=appId;
+ if(!custom.matches("dk_notice:(yes|no):[a-f0-9]{24}")||!valid(iid)||!valid(app)||!it.matches("[A-Za-z0-9_\\-\\.]{20,512}"))return;
+ boolean allowed=mod&&valid(ownerId)&&ownerId.equals(user)&&valid(adminChannel)&&adminChannel.equals(ch);
+ JSONObject ack=allowed?j("type",6):j("type",4,"data",j("flags",64,"content","Comando reservado ao dono do servidor."));
+ Request rq=new Request.Builder().url("https://discord.com/api/v10/interactions/"+iid+"/"+it+"/callback").post(RequestBody.create(ack.toString(),JSON)).build();
+ http.newCall(rq).enqueue(new Callback(){
+ public void onFailure(Call c,java.io.IOException e){log("Falha ao confirmar botão do aviso.");}
+ public void onResponse(Call c,Response r){try(Response res=r){if(!res.isSuccessful()||!allowed)return;
+ try{rest.execute(()->{
+ String id=custom.substring(custom.lastIndexOf(':')+1);NoticeDraft draft=notices.get(id);
+ if(draft==null||draft.expires<System.currentTimeMillis()||!draft.user.equals(user)||!draft.source.equals(ch)||!draft.guild.equals(g)||!draft.auth.equals(auth)||!draft.application.equals(app)||!noticeAuth(auth,g,ch,user,app)){noticeStatus(app,it,"Prévia expirada ou indisponível. Use /aviso novamente.",true);return;}
+ notices.remove(id);
+ if(custom.startsWith("dk_notice:no:")){noticeStatus(app,it,"Publicação cancelada.",true);return;}
+ JSONObject dest=call(auth,"GET","/channels/"+draft.channel,null);
+ if(dest==null||!g.equals(dest.optString("guild_id"))||!(dest.optInt("type")==0||dest.optInt("type")==5)){noticeStatus(app,it,"Canal indisponível. Nenhuma publicação enviada.",true);return;}
+ JSONObject result=call(auth,"POST","/channels/"+draft.channel+"/messages",j("flags",32768,"components",new JSONArray().put(draft.panel),"nonce",draft.nonce,"enforce_nonce",true,"allowed_mentions",j("parse",noMentions())));
+ if(result==null){noticeStatus(app,it,"Não foi possível confirmar o envio. Confira o canal antes de tentar novamente.",true);return;}
+ noticeStatus(app,it,"Publicado em <#"+draft.channel+">.",true);log("Aviso publicado · "+result.optString("id"));
+ });}catch(RejectedExecutionException ignored){}
+ }}
+ });
+ }
+
  String slashResult(String auth,String g,String ch,String user,JSONObject data)throws Exception{
  String name=data.optString("name"),target=arg(data,"membro",user),reason=arg(data,"motivo","Sem motivo informado.");if(reason.length()>500)reason=reason.substring(0,500);if(Arrays.asList("ping","ajuda","decks","userinfo","serverinfo","cargo").contains(name)&&valid(publicChannel)&&!publicChannel.equals(ch))return "Use o canal <#"+publicChannel+">.";
  switch(name){
