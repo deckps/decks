@@ -26,8 +26,41 @@ jobs:
             test -x "$MANAGER"
             "$MANAGER" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
           fi
-      - run: gradle --no-daemon :app:assembleDebug
+      - run: gradle --no-daemon :app:assembleRelease
+      - name: Sign APK with permanent DK Bot key
+        shell: bash
+        env:
+          DK_SIGNING_BUNDLE: ${{ secrets.DK_BOT_SIGNING_BUNDLE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DK_SIGNING_BUNDLE" ]; then
+            echo "::error::Configure the repository Actions secret DK_BOT_SIGNING_BUNDLE before signing."
+            exit 1
+          fi
+          umask 077
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+          export WORK
+          python3 - <<'PY'
+          import os,json,base64
+          from pathlib import Path
+          bundle=json.loads(os.environ["DK_SIGNING_BUNDLE"])
+          work=Path(os.environ["WORK"])
+          (work/"dkbot.p12").write_bytes(base64.b64decode(bundle["keystore"],validate=True))
+          (work/"password").write_text(bundle["password"])
+          PY
+          unset DK_SIGNING_BUNDLE
+          export DK_KEY_PASS="$(cat "$WORK/password")"
+          echo "::add-mask::$DK_KEY_PASS"
+          rm "$WORK/password"
+          SDK_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p dist
+          "$SDK_TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$WORK/aligned.apk"
+          "$SDK_TOOLS/apksigner" sign --ks "$WORK/dkbot.p12" --ks-key-alias dkbot --ks-pass env:DK_KEY_PASS --key-pass env:DK_KEY_PASS --out dist/DK-Bot.apk "$WORK/aligned.apk"
+          "$SDK_TOOLS/apksigner" verify --verbose --print-certs dist/DK-Bot.apk | tee "$WORK/cert.txt"
+          grep -iF '47310c17534db940953aabcf0774b951cbc73c3445d33fb86f88df6fb6d9023d' "$WORK/cert.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: DK-Bot-1.1.0
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: DK-Bot-1.1.0-signed
+          path: dist/DK-Bot.apk
+          if-no-files-found: error
