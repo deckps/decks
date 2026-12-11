@@ -70,6 +70,14 @@ public class MainActivity extends Activity {
   }
   return (javax.crypto.SecretKey)ks.getKey("dk_webhook_v1",null);
  }
+ private void collectComponentFiles(Object value, Map<String,File> files, int depth) throws JSONException {
+  if(depth>20)throw new IllegalArgumentException("Componentes muito profundos.");
+  if(value instanceof JSONObject){
+   JSONObject o=(JSONObject)value;
+   String u=o.optString("url");if(u.startsWith("attachment://")){String name=u.substring(13);files.put(name,localImage(name));}
+   Iterator<String> keys=o.keys();while(keys.hasNext())collectComponentFiles(o.get(keys.next()),files,depth+1);
+  }else if(value instanceof JSONArray){JSONArray a=(JSONArray)value;for(int i=0;i<a.length();i++)collectComponentFiles(a.get(i),files,depth+1);}
+ }
  class Bridge {
   @JavascriptInterface public void pickImage(){runOnUiThread(()->{try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_IMAGE);}catch(Exception e){imageResult("","Não foi possível abrir a galeria.");}});}
   @JavascriptInterface public String imagePreview(String name){
@@ -106,7 +114,7 @@ public class MainActivity extends Activity {
      String base=url.replaceAll("/$","");
      if(!method.equals("POST")&&!method.equals("PATCH")&&!method.equals("DELETE"))throw new IllegalArgumentException("Método inválido.");
      if(!method.equals("POST")&&!messageId.matches("[0-9]{15,22}"))throw new IllegalArgumentException("ID da mensagem inválido.");
-     String target=method.equals("POST")?base+"?wait=true":base+"/messages/"+messageId;
+     String target=method.equals("POST")?base+"?wait=true&with_components=true":base+"/messages/"+messageId+(method.equals("PATCH")?"?with_components=true":"");
      Request.Builder req=new Request.Builder().url(target);
      if(method.equals("DELETE"))req.delete();else{
       JSONObject obj=new JSONObject(payload); obj.put("allowed_mentions",new JSONObject().put("parse",new JSONArray()));
@@ -119,6 +127,7 @@ public class MainActivity extends Activity {
         String u=media.optString("url");if(u.startsWith("attachment://")){String name=u.substring(13);files.put(name,localImage(name));}
        }
       }
+      collectComponentFiles(obj.optJSONArray("components"),files,0);
       if(files.isEmpty())req.method(method,RequestBody.create(obj.toString(),MediaType.get("application/json; charset=utf-8")));
       else{
        if(files.size()>10)throw new IllegalArgumentException("Selecione até 10 imagens.");
