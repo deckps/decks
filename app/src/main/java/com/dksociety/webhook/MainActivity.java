@@ -10,6 +10,9 @@ import android.util.Base64;
 import android.view.*;
 import android.widget.*;
 import java.security.KeyStore;
+import java.io.*;
+import java.util.*;
+import android.net.Uri;
 import java.util.concurrent.*;
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
@@ -18,6 +21,35 @@ import okhttp3.*;
 
 public class MainActivity extends Activity {
  private WebView web;
+ private static final int PICK_IMAGE=42, MAX_IMAGE=8*1024*1024;
+ private File imageDir(){File d=new File(getFilesDir(),"embed-images");d.mkdirs();return d;}
+ private File localImage(String name){
+  if(!name.matches("dk-[a-f0-9-]{36}\\.(png|jpg|gif|webp)"))throw new IllegalArgumentException("Imagem local inválida.");
+  File f=new File(imageDir(),name);if(!f.isFile())throw new IllegalArgumentException("Imagem local não encontrada. Selecione novamente.");return f;
+ }
+ private String mime(String name){return name.endsWith(".png")?"image/png":name.endsWith(".gif")?"image/gif":name.endsWith(".webp")?"image/webp":"image/jpeg";}
+ private void imageResult(String name,String error){runOnUiThread(()->web.evaluateJavascript("window.dkImageResult("+JSONObject.quote(name)+","+JSONObject.quote(error)+")",null));}
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request!=PICK_IMAGE||result!=RESULT_OK||data==null||data.getData()==null)return;
+  Uri uri=data.getData();
+  executor.execute(()->{
+   File file=null;
+   try{
+    String type=getContentResolver().getType(uri);
+    String ext="image/png".equals(type)?"png":"image/jpeg".equals(type)?"jpg":"image/gif".equals(type)?"gif":"image/webp".equals(type)?"webp":null;
+    if(ext==null)throw new IllegalArgumentException("Escolha uma imagem PNG, JPG, GIF ou WebP.");
+    String name="dk-"+UUID.randomUUID()+"."+ext;file=new File(imageDir(),name);
+    try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(file)){
+     if(in==null)throw new IOException();byte[] buffer=new byte[16384];int count,total=0;
+     while((count=in.read(buffer))!=-1){total+=count;if(total>MAX_IMAGE)throw new IllegalArgumentException("A imagem deve ter até 8 MB.");out.write(buffer,0,count);}
+     if(total==0)throw new IOException();
+    }
+    imageResult(name,"");
+   }catch(Exception e){if(file!=null)file.delete();imageResult("",e instanceof IllegalArgumentException?e.getMessage():"Não foi possível abrir a imagem.");}
+  });
+ }
+
  private final ExecutorService executor = Executors.newSingleThreadExecutor();
  private final OkHttpClient client = new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(30,TimeUnit.SECONDS).build();
  @Override public void onCreate(Bundle b) {
@@ -39,6 +71,17 @@ public class MainActivity extends Activity {
   return (javax.crypto.SecretKey)ks.getKey("dk_webhook_v1",null);
  }
  class Bridge {
+  @JavascriptInterface public void pickImage(){runOnUiThread(()->{try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_IMAGE);}catch(Exception e){imageResult("","Não foi possível abrir a galeria.");}});}
+  @JavascriptInterface public String imagePreview(String name){
+   try{File f=localImage(name);android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(f.getPath(),o);
+    if(o.outWidth<1||o.outHeight<1)return "";
+    o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>1200)o.inSampleSize*=2;o.inJustDecodeBounds=false;
+    android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath(),o);if(b==null)return "";
+    ByteArrayOutputStream out=new ByteArrayOutputStream();b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);b.recycle();
+    return "data:image/png;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
+   }catch(Exception e){return "";}
+  }
+
   @JavascriptInterface public String load(){
    try{
     String raw=getSharedPreferences("vault",0).getString("data",null);
@@ -67,7 +110,28 @@ public class MainActivity extends Activity {
      Request.Builder req=new Request.Builder().url(target);
      if(method.equals("DELETE"))req.delete();else{
       JSONObject obj=new JSONObject(payload); obj.put("allowed_mentions",new JSONObject().put("parse",new JSONArray()));
-      req.method(method,RequestBody.create(obj.toString(),MediaType.get("application/json; charset=utf-8")));
+      LinkedHashMap<String,File> files=new LinkedHashMap<>();
+      JSONArray embeds=obj.optJSONArray("embeds");
+      if(embeds!=null)for(int k=0;k<embeds.length();k++){
+       JSONObject embed=embeds.optJSONObject(k);if(embed==null)continue;
+       for(String field:new String[]{"image","thumbnail"}){
+        JSONObject media=embed.optJSONObject(field);if(media==null)continue;
+        String u=media.optString("url");if(u.startsWith("attachment://")){String name=u.substring(13);files.put(name,localImage(name));}
+       }
+      }
+      if(files.isEmpty())req.method(method,RequestBody.create(obj.toString(),MediaType.get("application/json; charset=utf-8")));
+      else{
+       if(files.size()>10)throw new IllegalArgumentException("Selecione até 10 imagens.");
+       MultipartBody.Builder multi=new MultipartBody.Builder().setType(MultipartBody.FORM);
+       JSONArray attachments=new JSONArray();int n=0;
+       for(Map.Entry<String,File> entry:files.entrySet()){
+        String name=entry.getKey();
+        attachments.put(new JSONObject().put("id",n).put("filename",name));
+        multi.addFormDataPart("files["+n+"]",name,RequestBody.create(entry.getValue(),MediaType.get(mime(name))));n++;
+       }
+       obj.put("attachments",attachments);
+       multi.addFormDataPart("payload_json",obj.toString());req.method(method,multi.build());
+      }
      }
      try(Response resp=client.newCall(req.build()).execute()){
       String body=resp.body()==null?"":resp.body().string();result.put("ok",resp.isSuccessful());result.put("code",resp.code());
