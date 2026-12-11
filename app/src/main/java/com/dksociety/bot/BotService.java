@@ -66,7 +66,7 @@ public class BotService extends Service {
   boolean mentioned=valid(botId)&&(content.contains("<@"+botId+">")||content.contains("<@!"+botId+">"));
   if(mentioned)cmd=norm(content.replace("<@"+botId+">","").replace("<@!"+botId+">",""));
   if(mentioned&&cmd.isEmpty())answer="Opa, em que posso ajudar?";
-  if(answer==null&&!cmd.isEmpty())for(String line:custom.split("\n")){int pos=line.indexOf('=');if(pos>0&&norm(line.substring(0,pos)).equals(cmd)){answer=line.substring(pos+1).trim();break;}}
+  if(answer==null&&!cmd.isEmpty()&&(mentioned||cmd.startsWith("!")))for(String line:custom.split("\n")){int pos=line.indexOf('=');if(pos>0&&norm(line.substring(0,pos)).equals(cmd)){answer=line.substring(pos+1).trim();break;}}
   if(answer==null&&mentioned&&personality){
    if(cmd.contains("piada")){String[] jokes={"Meu maior medo é alguém atualizar o PS4 sem querer.","O PS4 pediu espaço. Acho que nosso relacionamento está ficando complicado.","Meu jogo favorito? Aquele que não pede atualização."};answer=jokes[new Random().nextInt(jokes.length)];}
    else if(cmd.contains("tudo bem"))answer="Tudo tranquilo, só trabalhando de graça mesmo.";
