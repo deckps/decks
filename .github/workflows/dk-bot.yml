@@ -61,6 +61,6 @@ jobs:
           grep -iF '47310c17534db940953aabcf0774b951cbc73c3445d33fb86f88df6fb6d9023d' "$WORK/cert.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: DK-Bot-1.4.0-signed
+          name: DK-Bot-1.5.1-signed
           path: dist/DK-Bot.apk
           if-no-files-found: error
