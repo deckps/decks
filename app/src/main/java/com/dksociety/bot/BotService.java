@@ -86,7 +86,7 @@ public class BotService extends Service {
    return;
   }
  }
- if(aiEnabled&&valid(aiChannel)&&aiChannel.equals(ch)&&(!valid(publicChannel)||publicChannel.equals(ch))&&valid(botId)&&(content.contains("<@"+botId+">")||content.contains("<@!"+botId+">"))){String question=content.replace("<@"+botId+">","").replace("<@!"+botId+">","").trim();if(question.isEmpty()){post(ch,"Opa! Me faça uma pergunta. A IA usa a Groq; não envie dados pessoais.");return;}if(!p.getBoolean("aiNotice:"+guild+":"+user,false)){p.edit().putBoolean("aiNotice:"+guild+":"+user,true).apply();post(ch,"Antes de conversar: suas perguntas serão enviadas à Groq para gerar respostas. Não envie dados pessoais ou segredos. Se quiser continuar, repita sua pergunta.");return;}askMention(user,ch,question);return;}
+ if(aiEnabled&&valid(aiChannel)&&aiChannel.equals(ch)&&(!valid(publicChannel)||publicChannel.equals(ch))&&valid(botId)&&(content.contains("<@"+botId+">")||content.contains("<@!"+botId+">"))){String question=content.replace("<@"+botId+">","").replace("<@!"+botId+">","").trim();if(question.isEmpty()){post(ch,"Opa! Me faça uma pergunta.");return;}askMention(user,ch,question);return;}
  if(!commands||now-lastReply<1500||(valid(publicChannel)&&!publicChannel.equals(ch)))return;
  String cmd=norm(content),answer=null;
  if(cmd.equals("!ping"))answer="Dek está online!";
@@ -116,7 +116,7 @@ public class BotService extends Service {
  JSONObject call(String auth,String method,String path,JSONObject body){
  if(closed||!auth.equals(token)||System.currentTimeMillis()<restBlockedUntil)return null;
  try{
- Request.Builder b=new Request.Builder().url("https://discord.com/api/v10"+path).header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.6.0)");
+ Request.Builder b=new Request.Builder().url("https://discord.com/api/v10"+path).header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.6.1)");
  b.method(method,method.equals("DELETE")||method.equals("GET")?null:RequestBody.create(body==null?"":body.toString(),JSON));
  try(Response r=http.newCall(b.build()).execute()){
  String raw=r.body()==null?"":r.body().string();
@@ -249,7 +249,7 @@ public class BotService extends Service {
  String auth=token,g=guild,application=appId;
  try{rest.execute(()->{
  if(closed||!auth.equals(token))return;
- try{Request rq=new Request.Builder().url("https://discord.com/api/v10/applications/"+application+"/guilds/"+g+"/commands").header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.6.0)").put(RequestBody.create(arr.toString(),JSON)).build();
+ try{Request rq=new Request.Builder().url("https://discord.com/api/v10/applications/"+application+"/guilds/"+g+"/commands").header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.6.1)").put(RequestBody.create(arr.toString(),JSON)).build();
  try(Response r=http.newCall(rq).execute()){log(r.isSuccessful()?"Comandos / registrados no servidor.":"Registro de comandos / recusado ("+r.code()+").");}
  }catch(Exception e){log("Falha de rede ao registrar comandos /.");}
  });}catch(RejectedExecutionException ignored){}
@@ -396,7 +396,7 @@ public class BotService extends Service {
  if(res.body()==null)return "Não recebi resposta da IA.";
  JSONObject result=new JSONObject(res.body().string());JSONArray choices=result.optJSONArray("choices");JSONObject choice=choices==null?null:choices.optJSONObject(0);JSONObject message=choice==null?null:choice.optJSONObject("message");String answer=message==null?"":message.optString("content","").trim();
  if(answer.isEmpty()||answer.equals("null"))return "Não consegui gerar uma resposta. Tente uma pergunta mais curta.";
- if(answer.length()>1450)answer=answer.substring(0,1450)+"…";return answer+"\n-# IA · Groq. Pode cometer erros.";
+ if(answer.length()>1450)answer=answer.substring(0,1450)+"…";return answer;
  }
  }catch(Exception e){log("IA: falha de conexão com Groq.");return "A IA está temporariamente indisponível.";}
  }
