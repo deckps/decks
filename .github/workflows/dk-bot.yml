@@ -26,6 +26,25 @@ jobs:
             test -x "$MANAGER"
             "$MANAGER" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
           fi
+      - name: Bundle local image moderation model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 --max-time 180 -o "$RUNNER_TEMP/nsfw.zip" https://github.com/GantMan/nsfw_model/releases/download/1.2.0/mobilenet_v2_140_224.1.zip
+          python3 - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(Path(os.environ['RUNNER_TEMP']) / 'nsfw.zip') as z:
+              files = [i for i in z.infolist() if i.filename.lower().endswith('.tflite') and 1000000 < i.file_size < 40000000]
+              files.sort(key=lambda i: ('quant' in i.filename.lower(), i.filename.rsplit('/',1)[-1] != 'saved_model.tflite', -i.file_size))
+              if not files:
+                  raise RuntimeError('No TensorFlow Lite model found in release')
+              data = z.read(files[0])
+              assert data[4:8] == b'TFL3'
+              print('Bundling', files[0].filename, len(data), 'bytes')
+              Path('app/src/main/assets/nsfw.tflite').write_bytes(data)
+          PY
       - run: gradle --no-daemon :app:assembleRelease
       - name: Sign APK with permanent DK Bot key
         shell: bash
@@ -61,6 +80,6 @@ jobs:
           grep -iF '47310c17534db940953aabcf0774b951cbc73c3445d33fb86f88df6fb6d9023d' "$WORK/cert.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: DK-Bot-1.6.1-signed
+          name: DK-Bot-1.7.0-signed
           path: dist/DK-Bot.apk
           if-no-files-found: error
