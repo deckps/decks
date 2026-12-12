@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.dksociety.bot'
  compileSdk 35
- defaultConfig { applicationId 'com.dksociety.bot'; minSdk 26; targetSdk 35; versionCode 12; versionName '1.7.0' }
+ defaultConfig { applicationId 'com.dksociety.bot'; minSdk 26; targetSdk 35; versionCode 13; versionName '1.7.1' }
  androidResources { noCompress += ['tflite'] }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

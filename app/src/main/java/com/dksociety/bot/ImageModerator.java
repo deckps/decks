@@ -12,7 +12,7 @@ import okhttp3.*;
 import org.tensorflow.lite.DataType;
 import org.tensorflow.lite.Interpreter;
 
-final class ImageModerator {
+final class ImageModerator implements AutoCloseable {
  static final int MAX_BYTES=8*1024*1024, SIDE=224;
  private final Context context;
  private Interpreter interpreter;
@@ -33,6 +33,8 @@ final class ImageModerator {
  }catch(Exception|LinkageError e){candidate.close();throw e;}
  }
  }
+ public synchronized void close(){if(interpreter!=null){interpreter.close();interpreter=null;}}
+ static String failure(Throwable e){String msg=e.getMessage();if(msg==null||msg.trim().isEmpty())return e.getClass().getSimpleName();msg=msg.replaceAll("[\\r\\n]+"," ");return e.getClass().getSimpleName()+": "+msg.substring(0,Math.min(180,msg.length()));}
  private static void validate(float[] scores)throws IOException{
  float sum=0;for(float v:scores){if(Float.isNaN(v)||Float.isInfinite(v)||v<0||v>1.001f)throw new IOException("Invalid score");sum+=v;}if(Math.abs(sum-1)>0.02f)throw new IOException("Invalid probabilities");
  }
