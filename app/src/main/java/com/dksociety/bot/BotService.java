@@ -4,7 +4,7 @@ public class BotService extends Service {
  static volatile boolean running=false; SharedPreferences p; ScheduledExecutorService loop; ExecutorService rest;
  final OkHttpClient wsClient=new OkHttpClient.Builder().readTimeout(0,TimeUnit.MILLISECONDS).build();
  final OkHttpClient http=new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(15,TimeUnit.SECONDS).build();
- WebSocket ws;ScheduledFuture<?> heartbeat,retry;boolean ack=true;volatile String token="";String session="",resumeUrl="";Integer seq=null;long generation=0;int attempts=0;volatile boolean closed=false;String guild,welcome,template,role,help;boolean members,commands,privateWelcome,personality,spamWatch,spamDelete;String botId="",custom; final LinkedHashMap<String,ArrayDeque<Long>> activity=new LinkedHashMap<>(); final HashMap<String,Long> spamAlerts=new HashMap<>();long lastReply=0;long restBlockedUntil=0;String ownerId="";String logChannel="",warnChannel="",punishChannel="",alertChannel="",memberChannel="";boolean mod,raidWatch,filterLinks,filterDelete,logEdits;String bannedWords="";final ArrayDeque<Long> joins=new ArrayDeque<>();long raidAlert=0;ScheduledFuture<?> publisher;boolean slash,stats;String appId="",selfRole="",decksUrl="",forumIds="",blockedDomains="";long observedMessages=0,observedJoins=0,observedLeaves=0;String publicChannel="",adminChannel="";boolean autoPunish,mentionWatch;int spamMinutes,mentionMinutes,thirdMinutes,fourthMinutes,laterMinutes;final LinkedHashMap<String,Long> infractions=new LinkedHashMap<>();
+ WebSocket ws;ScheduledFuture<?> heartbeat,retry;boolean ack=true;volatile String token="";String session="",resumeUrl="";Integer seq=null;long generation=0;int attempts=0;volatile boolean closed=false;String guild,welcome,template,role,help;boolean members,commands,privateWelcome,personality,spamWatch,spamDelete;String botId="",custom; final LinkedHashMap<String,ArrayDeque<Long>> activity=new LinkedHashMap<>(); final HashMap<String,Long> spamAlerts=new HashMap<>();long lastReply=0;long restBlockedUntil=0;volatile String ownerId="";String logChannel="",warnChannel="",punishChannel="",alertChannel="",memberChannel="";boolean mod,raidWatch,filterLinks,filterDelete,logEdits;String bannedWords="";final ArrayDeque<Long> joins=new ArrayDeque<>();long raidAlert=0;ScheduledFuture<?> publisher;boolean slash,stats;String appId="",selfRole="",decksUrl="",forumIds="",blockedDomains="";long observedMessages=0,observedJoins=0,observedLeaves=0;String publicChannel="",adminChannel="";boolean autoPunish,mentionWatch;int spamMinutes,mentionMinutes,thirdMinutes,fourthMinutes,laterMinutes;final LinkedHashMap<String,Long> infractions=new LinkedHashMap<>();
  static final MediaType JSON=MediaType.get("application/json; charset=utf-8");
  static JSONObject j(Object... kv){JSONObject x=new JSONObject();try{for(int i=0;i<kv.length;i+=2)x.put((String)kv[i],kv[i+1]==null?JSONObject.NULL:kv[i+1]);}catch(Exception ignored){}return x;}
  @Override public IBinder onBind(Intent i){return null;}
@@ -66,7 +66,7 @@ public class BotService extends Service {
  if(!valid(ch)||!valid(user))return;
  long now=System.currentTimeMillis();
  if(mod&&content.startsWith("!")&&moderate(ch,user,content))return;
- boolean protectedUser=user.equals(ownerId)||!valid(ownerId);
+ boolean protectedUser=user.equals(ownerId);
  if(!protectedUser){
   String normalized=norm(content),reason="";boolean suspicious=false;
   if(blockedDomain(content)){reason="Domínio bloqueado; análise manual";suspicious=true;}
@@ -76,13 +76,13 @@ public class BotService extends Service {
   int count=(mentions==null?0:mentions.length())+(roleMentions==null?0:roleMentions.length());
   boolean mass=mentionWatch&&(count>=5||d.optBoolean("mention_everyone"));
   boolean flood=false;
-  if(spamWatch){String k=ch+":"+user;ArrayDeque<Long> q=activity.computeIfAbsent(k,x->new ArrayDeque<>());while(!q.isEmpty()&&now-q.peekFirst()>8000)q.removeFirst();q.addLast(now);while(q.size()>20)q.removeFirst();flood=q.size()>=6;if(activity.size()>500){String old=activity.keySet().iterator().next();activity.remove(old);}}
+  if(spamWatch){String k=ch+":"+user;ArrayDeque<Long> q=activity.computeIfAbsent(k,x->new ArrayDeque<>());while(!q.isEmpty()&&now-q.peekFirst()>15000)q.removeFirst();q.addLast(now);while(q.size()>20)q.removeFirst();flood=q.size()>=6;if(activity.size()>500){String old=activity.keySet().iterator().next();activity.remove(old);}}
   if(suspicious||!reason.isEmpty()||mass||flood){
    String why=!reason.isEmpty()?reason:mass?"Excesso de menções":"Spam ou flood";
    int initial=suspicious?0:mass?mentionMinutes:flood?spamMinutes:0;
    boolean delete=suspicious||!reason.isEmpty()?filterDelete:mass?filterDelete:spamDelete;
    String k=user;long last=infractions.getOrDefault(k,0L);
-   if(now-last>=30000){infractions.put(k,now);if(infractions.size()>1000)infractions.remove(infractions.keySet().iterator().next());automatic(user,ch,mid,why,initial,delete,suspicious);}
+   if(now-last>=30000){infractions.put(k,now);if(infractions.size()>1000)infractions.remove(infractions.keySet().iterator().next());log("Detecção · "+why+" · membro "+user+" · canal "+ch);automatic(user,ch,mid,why,initial,delete,suspicious);}
    return;
   }
  }
@@ -115,7 +115,7 @@ public class BotService extends Service {
  JSONObject call(String auth,String method,String path,JSONObject body){
  if(closed||!auth.equals(token)||System.currentTimeMillis()<restBlockedUntil)return null;
  try{
- Request.Builder b=new Request.Builder().url("https://discord.com/api/v10"+path).header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.5.1)");
+ Request.Builder b=new Request.Builder().url("https://discord.com/api/v10"+path).header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.5.2)");
  b.method(method,method.equals("DELETE")||method.equals("GET")?null:RequestBody.create(body==null?"":body.toString(),JSON));
  try(Response r=http.newCall(b.build()).execute()){
  String raw=r.body()==null?"":r.body().string();
@@ -130,20 +130,27 @@ public class BotService extends Service {
  void audit(String s){int color=0x2485FF;String low=norm(s);if(low.contains("ban")||low.contains("kick")||low.contains("expuls"))color=0xED4245;else if(low.contains("timeout")||low.contains("castigo"))color=0xE67E22;else if(low.contains("advertencia")||low.contains("spam")||low.contains("filtro"))color=0xF0B232;record("Atividade da administração",color,s);}
  void record(String title,int color,String s){recordTo(logChannel,title,color,s);}
  void recordTo(String destination,String title,int color,String s){
- log(title+" · "+s.replace("\n"," · "));final String channel=valid(destination)?destination:logChannel,auth=token,g=guild;if(!valid(channel))return;
- try{rest.execute(()->{if(!privateTextChannel(auth,g,channel)){log("Registro remoto ignorado: canal privado inválido ou @everyone pode ver.");return;}
- call(auth,"POST","/channels/"+channel+"/messages",j("embeds",new JSONArray().put(j("title",title,"description",s.length()>3500?s.substring(0,3500):s,"color",color,"timestamp",java.time.Instant.now().toString(),"footer",j("text","DK Society · Registros"))),"allowed_mentions",j("parse",new JSONArray())));
+ log(title+" · "+s.replace("\n"," · "));final String channel=valid(destination)?destination:logChannel,auth=token,g=guild;if(!valid(channel)){log("Registro apenas local: canal de destino não configurado.");return;}
+ try{rest.execute(()->{if(!privateTextChannel(auth,g,channel)){log("Registro remoto ignorado: canal "+channel+" inválido, inacessível ou @everyone pode ver.");return;}
+ JSONObject delivered=call(auth,"POST","/channels/"+channel+"/messages",j("embeds",new JSONArray().put(j("title",title,"description",s.length()>3500?s.substring(0,3500):s,"color",color,"timestamp",java.time.Instant.now().toString(),"footer",j("text","DK Society · Registros"))),"allowed_mentions",j("parse",new JSONArray())));
+ if(delivered==null)log("Registro remoto não confirmado · canal "+channel);
  });}catch(RejectedExecutionException ignored){}
  }
  boolean privateTextChannel(String auth,String g,String channel){
  if(!valid(channel))return false;JSONObject ch=call(auth,"GET","/channels/"+channel,null);if(ch==null||!g.equals(ch.optString("guild_id"))||ch.optInt("type")!=0)return false;
  JSONArray list=ch.optJSONArray("permission_overwrites");if(list!=null)for(int i=0;i<list.length();i++){JSONObject o=list.optJSONObject(i);if(o!=null&&g.equals(o.optString("id"))){try{return new java.math.BigInteger(o.optString("deny","0")).testBit(10)&&!new java.math.BigInteger(o.optString("allow","0")).testBit(10);}catch(Exception ignored){return false;}}}return false;
  }
- boolean staffProtected(String auth,String g,String user,JSONObject member){
- if(user.equals(ownerId)||user.equals(botId)||member==null)return true;
- JSONObject roles=call(auth,"GET","/guilds/"+g+"/roles",null);if(roles==null)return true;JSONArray list=roles.optJSONArray("items"),current=member.optJSONArray("roles");if(list==null||current==null)return true;
- HashSet<String> mine=new HashSet<>();mine.add(g);for(int i=0;i<current.length();i++)mine.add(current.optString(i));
- try{for(int i=0;i<list.length();i++){JSONObject r=list.optJSONObject(i);if(r!=null&&mine.contains(r.optString("id"))){java.math.BigInteger bits=new java.math.BigInteger(r.optString("permissions","0"));for(int bit:new int[]{1,2,3,5,13,28,34,40})if(bits.testBit(bit))return true;}}}catch(Exception e){return true;}return false;
+ // 0 = membro comum; 1 = protegido; 2 = permissões não verificadas.
+ boolean staffProtected(String auth,String g,String user,JSONObject member){return staffProtection(auth,g,user,member)!=0;}
+ int staffProtection(String auth,String g,String user,JSONObject member){
+ if(user.equals(botId)||user.equals(ownerId))return 1;
+ if(!valid(ownerId)){JSONObject info=call(auth,"GET","/guilds/"+g,null);String owner=info==null?"":info.optString("owner_id");if(!valid(owner)){log("Proteção: dono do servidor não verificado.");return 2;}if(user.equals(owner))return 1;}
+ if(member==null){log("Proteção: não foi possível consultar o membro.");return 2;}
+ JSONObject roles=call(auth,"GET","/guilds/"+g+"/roles",null);if(roles==null){log("Proteção: consulta de cargos indisponível.");return 2;}
+ JSONArray list=roles.optJSONArray("items"),current=member.optJSONArray("roles");if(list==null||current==null){log("Proteção: dados de cargos incompletos.");return 2;}
+ HashSet<String> mine=new HashSet<>();mine.add(g);for(int i=0;i<current.length();i++){String id=current.optString(i);if(!valid(id))return 2;mine.add(id);}
+ try{for(int i=0;i<list.length();i++){JSONObject r=list.optJSONObject(i);if(r!=null&&mine.remove(r.optString("id"))){java.math.BigInteger bits=new java.math.BigInteger(r.getString("permissions"));if(bits.signum()<0)return 2;for(int bit:new int[]{1,2,3,5,13,28,34,40})if(bits.testBit(bit))return 1;}}}catch(Exception e){log("Proteção: permissões inválidas.");return 2;}
+ if(!mine.isEmpty()){log("Proteção: faltam cargos na consulta.");return 2;}return 0;
  }
  int warningCount(String g,String user,boolean add){
  String key="warnings24:"+g+":"+user;long now=System.currentTimeMillis();JSONArray active=new JSONArray();
@@ -169,7 +176,9 @@ public class BotService extends Service {
  void automatic(String user,String ch,String mid,String reason,int initial,boolean delete,boolean suspicious){
  String auth=token,g=guild;try{rest.execute(()->{if(closed||!auth.equals(token)||!g.equals(guild))return;
  JSONObject member=call(auth,"GET","/guilds/"+g+"/members/"+user,null);
- if(staffProtected(auth,g,user,member))return;
+ int protection=staffProtection(auth,g,user,member);
+ if(protection==1){log("Detecção ignorada: membro protegido pela moderação.");return;}
+ if(protection==2){recordTo(alertChannel,"Infração detectada · revisar",0xF0B232,"**Membro:** "+user+"\n**Canal:** <#"+ch+">\n**Motivo:** "+reason+"\nPermissões não verificadas. Nenhuma mensagem apagada e nenhuma punição aplicada.");return;}
  if(delete&&valid(mid))call(auth,"DELETE","/channels/"+ch+"/messages/"+mid,null);
  boolean auto=autoPunish&&!suspicious;
  recordTo(alertChannel,suspicious?"Link suspeito · revisar":"Infração detectada",0xF0B232,"**Membro:** "+user+"\n**Canal:** <#"+ch+">\n**Motivo:** "+reason+(auto?"\nAdvertência automática solicitada.":"\nNenhuma punição automática aplicada."));
@@ -239,7 +248,7 @@ public class BotService extends Service {
  String auth=token,g=guild,application=appId;
  try{rest.execute(()->{
  if(closed||!auth.equals(token))return;
- try{Request rq=new Request.Builder().url("https://discord.com/api/v10/applications/"+application+"/guilds/"+g+"/commands").header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.5.1)").put(RequestBody.create(arr.toString(),JSON)).build();
+ try{Request rq=new Request.Builder().url("https://discord.com/api/v10/applications/"+application+"/guilds/"+g+"/commands").header("Authorization","Bot "+auth).header("User-Agent","DiscordBot (https://github.com/deckps/decks, 1.5.2)").put(RequestBody.create(arr.toString(),JSON)).build();
  try(Response r=http.newCall(rq).execute()){log(r.isSuccessful()?"Comandos / registrados no servidor.":"Registro de comandos / recusado ("+r.code()+").");}
  }catch(Exception e){log("Falha de rede ao registrar comandos /.");}
  });}catch(RejectedExecutionException ignored){}
